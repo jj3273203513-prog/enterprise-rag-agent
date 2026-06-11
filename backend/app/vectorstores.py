@@ -34,6 +34,18 @@ class VectorStoreService(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def delete_knowledge_item(self, item_id: int) -> bool:
+        """删除指定知识条目的向量，供删除和失败补偿使用。"""
+
+        raise NotImplementedError
+
+    @abstractmethod
+    def update_document_metadata(self, document_id: int, file_name: str) -> bool:
+        """更新指定上传文档全部切片的展示名称。"""
+
+        raise NotImplementedError
+
+    @abstractmethod
     def list_stats(self) -> dict[str, Any]:
         """返回向量库类型和当前切片数量。"""
 
@@ -146,6 +158,30 @@ class ChromaVectorStoreService(VectorStoreService):
         before = self.collection.count()
         self.collection.delete(where={"document_id": document_id})
         return self.collection.count() < before
+
+    def delete_knowledge_item(self, item_id: int) -> bool:
+        """通过 metadata 条件删除指定知识条目的向量。"""
+
+        before = self.collection.count()
+        self.collection.delete(where={"knowledge_item_id": item_id})
+        return self.collection.count() < before
+
+    def update_document_metadata(self, document_id: int, file_name: str) -> bool:
+        """更新 Chroma 中指定文档全部切片的文件名和来源。"""
+
+        result = self.collection.get(where={"document_id": document_id}, include=["metadatas"])
+        ids = result.get("ids", [])
+        metadatas = result.get("metadatas", [])
+        if not ids:
+            return False
+        updated = []
+        for metadata in metadatas:
+            current = dict(metadata or {})
+            current["file_name"] = file_name
+            current["source"] = file_name
+            updated.append(_sanitize_metadata(current))
+        self.collection.update(ids=ids, metadatas=updated)
+        return True
 
     def list_stats(self) -> dict[str, Any]:
         """返回 Chroma 后端名称和集合中的切片总数。"""
@@ -275,6 +311,34 @@ class FAISSVectorStoreService(VectorStoreService):
             self._rebuild()
         return changed
 
+    def delete_knowledge_item(self, item_id: int) -> bool:
+        """删除指定知识条目的记录并重建索引。"""
+
+        previous_count = len(self.records)
+        self.records = [
+            item
+            for item in self.records
+            if int(item["metadata"].get("knowledge_item_id", -1)) != item_id
+        ]
+        changed = len(self.records) != previous_count
+        if changed:
+            self._rebuild()
+        return changed
+
+    def update_document_metadata(self, document_id: int, file_name: str) -> bool:
+        """更新 FAISS 旁路记录中的文件名并持久化，不重新计算向量。"""
+
+        changed = False
+        for item in self.records:
+            metadata = item.get("metadata", {})
+            if int(metadata.get("document_id", -1)) == document_id:
+                metadata["file_name"] = file_name
+                metadata["source"] = file_name
+                changed = True
+        if changed:
+            self._persist()
+        return changed
+
     def list_stats(self) -> dict[str, Any]:
         """返回 FAISS 后端名称和 JSON 记录数量。"""
 
@@ -305,6 +369,16 @@ class MilvusVectorStoreService(VectorStoreService):
 
     def delete_document(self, document_id: int) -> bool:
         """预留 Milvus 文档删除接口。"""
+
+        raise NotImplementedError
+
+    def delete_knowledge_item(self, item_id: int) -> bool:
+        """预留 Milvus 知识条目删除接口。"""
+
+        raise NotImplementedError
+
+    def update_document_metadata(self, document_id: int, file_name: str) -> bool:
+        """预留 Milvus 文档 metadata 更新接口。"""
 
         raise NotImplementedError
 

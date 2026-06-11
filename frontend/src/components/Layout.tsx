@@ -3,14 +3,16 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 const navigation = [
   { to: "/chat", icon: "AI", label: "知识库问答" },
   { to: "/upload", icon: "UP", label: "文档上传" },
-  { to: "/documents", icon: "KB", label: "文档管理" },
+  { to: "/memories", icon: "MM", label: "记忆中心" },
+  { to: "/documents", icon: "KB", label: "知识库总览" },
   { to: "/history", icon: "HS", label: "历史记录" },
 ];
 
 const titles: Record<string, { title: string; subtitle: string }> = {
   "/chat": { title: "知识库问答", subtitle: "检索企业知识，并保留每条答案的依据" },
   "/upload": { title: "文档上传", subtitle: "解析、切片并建立可检索的知识索引" },
-  "/documents": { title: "文档管理", subtitle: "查看与维护当前知识库内容" },
+  "/memories": { title: "记忆中心", subtitle: "录入文字、图片备注与加密敏感信息" },
+  "/documents": { title: "知识库总览", subtitle: "统一维护文档、文字、图片和敏感记忆" },
   "/history": { title: "历史记录", subtitle: "回看问答、引用来源与工具调用轨迹" },
 };
 

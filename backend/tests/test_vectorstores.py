@@ -67,3 +67,19 @@ def test_chroma_refuses_to_delete_non_empty_collection_on_dimension_change(tmp_p
         new_store.add_chunks([_chunk(2)])
 
     assert old_store.list_stats()["chunk_count"] == 1
+
+
+def test_chroma_updates_document_display_metadata(tmp_path):
+    """验证文档重命名会同步更新 Chroma 切片 metadata。"""
+
+    settings = Settings(chroma_dir=tmp_path / "chroma")
+    store = ChromaVectorStoreService(settings, FixedEmbeddingService(384))
+    chunk = _chunk(7)
+    chunk["metadata"]["source"] = "old.txt"
+    store.add_chunks([chunk])
+
+    assert store.update_document_metadata(7, "new-name.txt") is True
+    result = store.collection.get(where={"document_id": 7}, include=["metadatas"])
+
+    assert result["metadatas"][0]["file_name"] == "new-name.txt"
+    assert result["metadatas"][0]["source"] == "new-name.txt"

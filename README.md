@@ -1,6 +1,6 @@
 # Enterprise RAG Agent
 
-一个可本地运行、可容器化部署的企业知识库 RAG + Agent 问答系统。项目包含 FastAPI 后端、React 管理界面、文档解析、语义检索、结构化引用、SQLite 历史记录以及计算器/时间/知识库检索工具。
+一个可本地运行、可容器化部署的企业知识库 RAG + Agent 问答系统。项目包含 FastAPI 后端、React 管理界面、文档解析、手动文字记忆、图片备注、敏感信息加密、统一语义检索、结构化引用、SQLite 历史记录以及计算器/时间/知识库检索工具。
 
 默认使用智谱 `Embedding-3` 生成向量，并使用 `GLM-5.1` 完成 RAG 回答。Embedding 与 LLM 共用一个 `ZHIPU_API_KEY`。没有 API Key 时仍可切换到 Mock 模式，离线跑通上传、索引、检索、引用、历史记录和工具调用。
 
@@ -72,6 +72,12 @@ Agent MVP 使用确定性意图判断，避免 Mock LLM 无法可靠输出工具
 - 其他问题调用 `knowledge_base_search` 并进入 RAG。
 - 混合问题可同时调用知识库和计算器/时间工具。
 
+### 记忆入库与统一搜索
+
+“记忆中心”支持普通文字、图片备注和敏感信息三种来源。文字正文会直接参与检索；图片只使用标题、备注和标签检索，不做 OCR；敏感明文使用 Fernet 加密保存，只有标题、备注、标签和安全提示参与检索。
+
+敏感明文不会写入向量库，不会发送给 Embedding 或 LLM，也不会出现在普通搜索结果中。用户必须二次确认后，通过独立 reveal 接口解密查看。
+
 ## 项目结构
 
 ```text
@@ -108,12 +114,15 @@ enterprise-rag-agent/
 │   │   ├── agent_service.py         # 判断工具意图并协调计算器、时间和知识库 RAG
 │   │   ├── tools.py                 # 定义计算器、当前时间和知识库检索工具
 │   │   ├── history_service.py       # 创建会话、保存问答并序列化历史消息
+│   │   ├── memory_crypto.py         # 使用 Fernet 加密和解密敏感记忆
+│   │   ├── memory_service.py        # 统一处理文字、图片、敏感记忆和搜索
 │   │   │
 │   │   └── routers/                 # FastAPI 接口路由
 │   │       ├── __init__.py          # 标识 routers 为 Python 子包
 │   │       ├── documents.py         # 文档上传、文档列表和文档删除接口
 │   │       ├── chat.py              # 普通 RAG 和 Agent 问答接口
 │   │       ├── history.py           # 历史会话列表、详情和删除接口
+│   │       ├── memories.py          # 记忆入库、统一搜索和敏感内容解密接口
 │   │       └── tools.py             # 工具列表和单工具测试接口
 │   │
 │   └── tests/                       # Pytest 后端自动化测试
@@ -155,7 +164,8 @@ enterprise-rag-agent/
         │   ├── ChatPage.tsx         # 知识库问答页面及会话状态管理
         │   ├── UploadPage.tsx       # 文档上传、进度和索引结果页面
         │   ├── DocumentsPage.tsx    # 文档列表、统计、刷新和删除页面
-        │   └── HistoryPage.tsx      # 历史会话列表及消息详情页面
+        │   ├── HistoryPage.tsx      # 历史会话列表及消息详情页面
+        │   └── MemoriesPage.tsx     # 文字/图片记忆入库和统一搜索页面
         │
         └── styles/
             └── main.css             # 全局企业级样式、聊天样式和响应式布局
@@ -184,6 +194,20 @@ Copy-Item .env.example .env
 ```dotenv
 ZHIPU_API_KEY=your-zhipu-api-key
 ```
+
+需要使用敏感记忆时，还必须生成 Fernet 密钥：
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+将输出写入 `.env`：
+
+```dotenv
+MEMORY_SECRET_KEY=生成的Fernet密钥
+```
+
+密钥丢失后已加密内容无法恢复。不要提交 `.env`，也不要在已有敏感数据时随意更换密钥。
 
 其余默认配置已经指向智谱通用 API：
 
@@ -280,6 +304,21 @@ PDF 按页解析并保留页码；DOCX 按非空段落组合；TXT/Markdown 使�
 - 删除会话会级联删除该会话的消息。
 - 删除文档会删除原文件、数据库记录，并尽量同步删除 Chroma/FAISS 中对应向量。
 
+### 文字、图片和敏感记忆
+
+打开“记忆中心”：
+
+1. 在“文字记忆入库”中填写标题、正文和标签。
+2. 勾选“作为敏感信息加密保存”后，正文改走敏感记忆接口。
+3. 图片可点击选择、拖拽上传，也可在页面直接按 `Ctrl+V` 粘贴微信截图、系统截图等剪贴板图片。
+4. 为图片填写标题、备注和标签后提交入库。
+5. 使用“统一知识搜索”同时检索上传文件、文字记忆、图片备注和敏感信息描述。
+6. 图片结果可点击查看大图；敏感结果默认显示星号，确认后才解密展示。
+
+“知识库总览”会分别展示上传文档、文字记忆、图片记忆和敏感记忆，并提供分类筛选、编辑和删除。文字、图片备注和敏感描述编辑后会同步替换向量；敏感正文只有明确填写新内容时才会重新加密替换。删除图片记忆时会同时删除数据库记录、向量和本地图片原文件。
+
+账号、密码、Token、API Key、私钥和许可证密钥等内容不应存入普通文字或上传文档，应使用敏感记忆。图片当前不会做 OCR，因此截图中的文字不会进入向量库，但原图仍应按敏感文件妥善保护。
+
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |
@@ -290,7 +329,9 @@ PDF 按页解析并保留页码；DOCX 按非空段落组合；TXT/Markdown 使�
 | `FAISS_DIR` | `./data/faiss` | FAISS 索引和 JSON 目录 |
 | `MILVUS_URI` | `http://localhost:19530` | Milvus 地址 |
 | `UPLOAD_DIR` | `./data/uploads` | 上传文件目录 |
+| `MEMORY_IMAGE_DIR` | `./data/uploads/images` | 图片记忆原图目录 |
 | `SQLITE_DB_PATH` | `./data/sqlite/app.db` | SQLite 路径 |
+| `MEMORY_SECRET_KEY` | 空 | Fernet 密钥；为空时禁用敏感记忆入库和解密 |
 | `ZHIPU_API_KEY` | 空 | 智谱 API Key，Embedding 和 LLM 共用 |
 | `ZHIPU_API_BASE` | 智谱通用 API | `https://open.bigmodel.cn/api/paas/v4` |
 | `EMBEDDING_PROVIDER` | `zhipu` | `zhipu` / `local` / `mock` / `api` |
@@ -460,6 +501,15 @@ npm run build
 | DELETE | `/api/history/sessions/{id}` | 删除会话 |
 | GET | `/api/tools` | 工具列表 |
 | POST | `/api/tools/test` | 测试工具 |
+| POST | `/api/memories/text` | 普通文字记忆入库 |
+| POST | `/api/memories/secret` | 敏感记忆加密入库 |
+| POST | `/api/memories/image` | 图片备注入库 |
+| GET | `/api/memories/search?q=...` | 统一搜索文件和记忆 |
+| GET | `/api/memories/secret/{id}/reveal` | 确认后解密敏感内容 |
+| GET | `/api/memories` | 获取文字、图片和敏感记忆列表 |
+| PUT | `/api/memories/{id}` | 编辑知识条目并更新向量 |
+| DELETE | `/api/memories/{id}` | 删除知识条目、向量和图片文件 |
+| PUT | `/api/documents/{id}` | 修改上传文档显示名称 |
 
 ## 常见问题
 

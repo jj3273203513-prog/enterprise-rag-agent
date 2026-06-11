@@ -20,6 +20,12 @@ class DocumentResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DocumentUpdateRequest(BaseModel):
+    """定义上传文档显示名称更新请求。"""
+
+    file_name: str = Field(min_length=1, max_length=255)
+
+
 class Reference(BaseModel):
     """描述 RAG 回答引用的来源、位置、相似度和文本预览。"""
 
@@ -30,6 +36,14 @@ class Reference(BaseModel):
     chunk_id: int
     score: float
     text_preview: str
+    item_type: Literal["file", "text", "image", "secret"] = "file"
+    knowledge_item_id: int | None = None
+    title: str | None = None
+    note: str | None = None
+    tags: list[str] = []
+    preview_url: str | None = None
+    is_sensitive: bool = False
+    masked: bool = False
 
 
 class ToolTrace(BaseModel):
@@ -85,3 +99,87 @@ class ToolTestRequest(BaseModel):
 
     tool: Literal["calculator", "current_time", "knowledge_base_search"]
     input: str
+
+
+class TextMemoryRequest(BaseModel):
+    """定义普通文字记忆入库请求。"""
+
+    title: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, max_length=100000)
+    tags: list[str] = []
+    is_sensitive: bool = False
+
+
+class SecretMemoryRequest(BaseModel):
+    """定义敏感记忆加密入库请求。"""
+
+    title: str = Field(min_length=1, max_length=255)
+    secret_content: str = Field(min_length=1, max_length=100000)
+    note: str = Field(default="", max_length=10000)
+    tags: list[str] = []
+    secret_hint: str | None = Field(default=None, max_length=255)
+
+
+class MemoryCreateResponse(BaseModel):
+    """描述知识条目成功入库后的基础信息。"""
+
+    id: int
+    item_type: Literal["text", "image", "secret"]
+    title: str
+    preview_url: str | None = None
+    message: str
+
+
+class MemoryItemResponse(BaseModel):
+    """描述知识库总览中的文字、图片或敏感条目。"""
+
+    id: int
+    item_type: Literal["text", "image", "secret"]
+    title: str
+    content_text: str | None = None
+    note: str
+    tags: list[str] = []
+    source_type: str
+    preview_url: str | None = None
+    mime_type: str | None = None
+    size_bytes: int | None = None
+    is_sensitive: bool
+    masked: bool
+    secret_hint: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MemoryUpdateRequest(BaseModel):
+    """定义知识条目编辑请求，条目类型和图片文件不可通过此接口改变。"""
+
+    title: str = Field(min_length=1, max_length=255)
+    content: str | None = Field(default=None, max_length=100000)
+    note: str = Field(default="", max_length=10000)
+    tags: list[str] = []
+    secret_hint: str | None = Field(default=None, max_length=255)
+    secret_content: str | None = Field(default=None, max_length=100000)
+
+
+class MemorySearchResult(BaseModel):
+    """描述统一搜索中的文件、文字、图片或敏感结果。"""
+
+    id: str
+    item_type: Literal["file", "text", "image", "secret"]
+    title: str
+    snippet: str
+    note: str | None = None
+    preview_url: str | None = None
+    tags: list[str] = []
+    score: float
+    created_at: datetime | None = None
+    is_sensitive: bool = False
+    masked: bool = False
+
+
+class SecretRevealResponse(BaseModel):
+    """描述用户确认后返回的敏感记忆明文。"""
+
+    id: int
+    title: str
+    secret_content: str
