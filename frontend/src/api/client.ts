@@ -8,6 +8,14 @@ export interface Reference {
   chunk_id: number;
   score: number;
   text_preview: string;
+  item_type: "file" | "text" | "image" | "secret";
+  knowledge_item_id: number | null;
+  title: string | null;
+  note: string | null;
+  tags: string[];
+  preview_url: string | null;
+  is_sensitive: boolean;
+  masked: boolean;
 }
 
 export interface ToolTraceItem {
@@ -48,10 +56,64 @@ export interface HistoryMessage {
   created_at: string;
 }
 
+export interface MemoryCreateResult {
+  id: number;
+  item_type: "text" | "image" | "secret";
+  title: string;
+  preview_url: string | null;
+  message: string;
+}
+
+export interface MemoryItem {
+  id: number;
+  item_type: "text" | "image" | "secret";
+  title: string;
+  content_text: string | null;
+  note: string;
+  tags: string[];
+  source_type: string;
+  preview_url: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
+  is_sensitive: boolean;
+  masked: boolean;
+  secret_hint: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemorySearchResult {
+  id: string;
+  item_type: "file" | "text" | "image" | "secret";
+  title: string;
+  snippet: string;
+  note: string | null;
+  preview_url: string | null;
+  tags: string[];
+  score: number;
+  created_at: string | null;
+  is_sensitive: boolean;
+  masked: boolean;
+}
+
+export interface SecretRevealResult {
+  id: number;
+  title: string;
+  secret_content: string;
+}
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
+  baseURL: apiBaseUrl,
   timeout: 60000,
 });
+
+export function assetUrl(path: string | null): string {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${apiBaseUrl.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+}
 
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {

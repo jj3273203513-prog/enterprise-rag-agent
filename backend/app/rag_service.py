@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .config import get_settings
@@ -75,11 +76,26 @@ class RAGService:
             # 没有可靠上下文时直接返回固定答案，可避免模型脱离资料自行编造。
             return {"answer": "根据当前资料无法确定", "references": []}
 
-        prompt = build_rag_prompt(question, results)
-        answer = (self.llm_client or get_llm_client()).chat(SYSTEM_PROMPT, prompt)
+        # 敏感条目只用于提示用户存在匹配记录，绝不进入 LLM Prompt。
+        prompt_results = [
+            result for result in results if not bool(result.get("metadata", {}).get("is_sensitive"))
+        ]
+        sensitive_results = [
+            result for result in results if bool(result.get("metadata", {}).get("is_sensitive"))
+        ]
+        if prompt_results:
+            prompt = build_rag_prompt(question, prompt_results)
+            answer = (self.llm_client or get_llm_client()).chat(SYSTEM_PROMPT, prompt)
+        else:
+            answer = "找到相关敏感信息，请通过下方敏感信息卡片确认查看。"
+
+        ordered_results = prompt_results + sensitive_results
         references = []
-        for index, result in enumerate(results, start=1):
+        for index, result in enumerate(ordered_results, start=1):
             metadata = result["metadata"]
+            item_type = str(metadata.get("item_type", "file"))
+            is_sensitive = bool(metadata.get("is_sensitive", False))
+            tags = json.loads(str(metadata.get("tags_json", "[]")))
             references.append(
                 {
                     "id": index,
@@ -88,7 +104,19 @@ class RAGService:
                     "page": metadata.get("page"),
                     "chunk_id": int(metadata.get("chunk_id", 0)),
                     "score": round(float(result["score"]), 4),
-                    "text_preview": result["text"][:240],
+                    "text_preview": (
+                        "这是敏感信息，默认隐藏"
+                        if is_sensitive
+                        else result["text"][:240]
+                    ),
+                    "item_type": item_type,
+                    "knowledge_item_id": metadata.get("knowledge_item_id"),
+                    "title": metadata.get("title"),
+                    "note": metadata.get("note"),
+                    "tags": tags,
+                    "preview_url": metadata.get("preview_url"),
+                    "is_sensitive": is_sensitive,
+                    "masked": is_sensitive,
                 }
             )
         return {"answer": answer, "references": references}

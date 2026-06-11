@@ -6,10 +6,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .config import get_settings
 from .database import init_db
-from .routers import chat, documents, history, tools
+from .routers import chat, documents, history, memories, tools
 
 
 @asynccontextmanager
@@ -35,6 +36,8 @@ app.include_router(documents.router)
 app.include_router(chat.router)
 app.include_router(history.router)
 app.include_router(tools.router)
+app.include_router(memories.router)
+app.mount("/uploads/images", StaticFiles(directory=settings.memory_image_dir), name="memory-images")
 
 
 @app.get("/health")

@@ -37,9 +37,13 @@ class Settings:
     milvus_uri: str = field(default_factory=lambda: os.getenv("MILVUS_URI", "http://localhost:19530"))
 
     upload_dir: Path = field(default_factory=lambda: _path_from_env("UPLOAD_DIR", "./data/uploads"))
+    memory_image_dir: Path = field(
+        default_factory=lambda: _path_from_env("MEMORY_IMAGE_DIR", "./data/uploads/images")
+    )
     sqlite_db_path: Path = field(
         default_factory=lambda: _path_from_env("SQLITE_DB_PATH", "./data/sqlite/app.db")
     )
+    memory_secret_key: str = field(default_factory=lambda: os.getenv("MEMORY_SECRET_KEY", ""))
 
     zhipu_api_key: str = field(default_factory=lambda: os.getenv("ZHIPU_API_KEY", ""))
     zhipu_api_base: str = field(
@@ -109,6 +113,7 @@ class Settings:
 
         for path in (
             self.upload_dir,
+            self.memory_image_dir,
             self.chroma_dir,
             self.faiss_dir,
             self.sqlite_db_path.parent,

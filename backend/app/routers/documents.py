@@ -14,7 +14,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..document_loader import SUPPORTED_EXTENSIONS, DocumentLoadError, load_document
 from ..models import DocumentRecord
-from ..schemas import DocumentResponse
+from ..schemas import DocumentResponse, DocumentUpdateRequest
 from ..text_splitter import split_documents
 from ..vectorstores import get_vector_store
 
@@ -114,3 +114,33 @@ def delete_document(document_id: int, db: Session = Depends(get_db)):
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"删除文档失败：{exc}") from exc
+
+
+@router.put("/{document_id}", response_model=DocumentResponse)
+def update_document(
+    document_id: int,
+    request: DocumentUpdateRequest,
+    db: Session = Depends(get_db),
+):
+    """修改上传文档的展示名称，并同步更新向量 metadata。"""
+
+    record = db.get(DocumentRecord, document_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    new_name = Path(request.file_name).name.strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="文档名称不能为空")
+    old_name = record.file_name
+    try:
+        get_vector_store().update_document_metadata(document_id, new_name)
+        record.file_name = new_name
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception as exc:
+        db.rollback()
+        try:
+            get_vector_store().update_document_metadata(document_id, old_name)
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail=f"更新文档名称失败：{exc}") from exc
