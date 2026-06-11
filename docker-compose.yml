@@ -1,0 +1,51 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: ${APP_NAME:-Enterprise RAG Agent}
+      VECTOR_STORE: ${VECTOR_STORE:-chroma}
+      CHROMA_DIR: /app/data/chroma
+      FAISS_DIR: /app/data/faiss
+      MILVUS_URI: ${MILVUS_URI:-http://milvus:19530}
+      UPLOAD_DIR: /app/data/uploads
+      SQLITE_DB_PATH: /app/data/sqlite/app.db
+      ZHIPU_API_KEY: ${ZHIPU_API_KEY:-}
+      ZHIPU_API_BASE: ${ZHIPU_API_BASE:-https://open.bigmodel.cn/api/paas/v4}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-zhipu}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embedding-3}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-16}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-2048}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_API_BASE: ${EMBEDDING_API_BASE:-https://open.bigmodel.cn/api/paas/v4}
+      LLM_PROVIDER: ${LLM_PROVIDER:-zhipu}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_API_BASE: ${LLM_API_BASE:-https://open.bigmodel.cn/api/paas/v4}
+      LLM_MODEL: ${LLM_MODEL:-glm-5.1}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
+      LLM_THINKING_TYPE: ${LLM_THINKING_TYPE:-enabled}
+      CHUNK_SIZE: ${CHUNK_SIZE:-800}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-120}
+      TOP_K: ${TOP_K:-5}
+      SCORE_THRESHOLD: ${SCORE_THRESHOLD:-0.0}
+      FRONTEND_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
+    volumes:
+      - ./backend/data:/app/data
+      - huggingface-cache:/root/.cache/huggingface
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://127.0.0.1:8000
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  huggingface-cache:
